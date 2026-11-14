@@ -86,3 +86,7 @@ DOMAIN,logincdn.msauth.net
 DOMAIN,acctcdn.msftauth.net
 DOMAIN,df.cfp.microsoft.com
 DOMAIN,fpt.live.com
+
+# E-Hentai sites
+DOMAIN-SUFFIX,exhentai.org
+DOMAIN-SUFFIX,e-hentai.org

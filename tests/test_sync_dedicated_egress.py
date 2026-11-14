@@ -55,7 +55,7 @@ class ParseRuleListTests(unittest.TestCase):
             if line.startswith("# DOMAIN")
         ]
 
-        self.assertEqual(len(active), 53)
+        self.assertEqual(len(active), 55)
         self.assertEqual(len(disabled_openai), 20)
         self.assertIn(("DOMAIN", "labs.google"), active)
         self.assertIn(("DOMAIN", "labs.google.com"), active)
