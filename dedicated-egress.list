@@ -71,6 +71,11 @@ DOMAIN,oauthaccountmanager.googleapis.com
 DOMAIN,robinfrontend-pa.googleapis.com
 DOMAIN,signaler-pa.googleapis.com
 
+# Google Antigravity model, configuration, and webchannel
+DOMAIN,daily-cloudcode-pa.googleapis.com
+DOMAIN,aicode.googleapis.com
+DOMAIN,jetski-webchannel.googleapis.com
+
 # NotebookLM / Gemini Notebook sites and legacy redirects
 DOMAIN,notebook.google
 DOMAIN,notebook.google.com
