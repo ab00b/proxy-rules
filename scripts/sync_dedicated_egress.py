@@ -86,48 +86,49 @@ def _one(items: list[dict], description: str) -> dict:
     return items[0]
 
 
+def dedicated_route_tags(config: dict) -> list[str]:
+    tags = ["dedicated-egress"]
+    if any(
+        outbound.get("tag") == "dedicated-egress-tcp"
+        for outbound in config.get("outbounds", [])
+    ):
+        tags.append("dedicated-egress-tcp")
+    return tags
+
+
 def update_xray_config(config: dict, rules: list[tuple[str, str]]) -> None:
     route_rules = config.get("routing", {}).get("rules", [])
-    target = _one(
-        [
-            rule
-            for rule in route_rules
-            if rule.get("outboundTag") == "dedicated-egress"
-            and "domain" in rule
-        ],
-        "Xray domain",
-    )
-    target["domain"] = [
+    domains = [
         ("full:" if rule_type == "DOMAIN" else "domain:") + domain
         for rule_type, domain in rules
     ]
+    for tag in dedicated_route_tags(config):
+        target = _one(
+            [
+                rule for rule in route_rules
+                if rule.get("outboundTag") == tag and "domain" in rule
+            ],
+            f"Xray domain ({tag})",
+        )
+        target["domain"] = domains.copy()
 
 
 def update_sing_box_config(config: dict, rules: list[tuple[str, str]]) -> None:
     route_rules = config.get("route", {}).get("rules", [])
-    exact_target = _one(
-        [
-            rule
-            for rule in route_rules
-            if rule.get("outbound") == "dedicated-egress" and "domain" in rule
-        ],
-        "Sing-box exact-domain",
+    matches = (
+        ("domain", "DOMAIN", "exact-domain"),
+        ("domain_suffix", "DOMAIN-SUFFIX", "domain-suffix"),
     )
-    suffix_target = _one(
-        [
-            rule
-            for rule in route_rules
-            if rule.get("outbound") == "dedicated-egress"
-            and "domain_suffix" in rule
-        ],
-        "Sing-box domain-suffix",
-    )
-    exact_target["domain"] = [
-        domain for rule_type, domain in rules if rule_type == "DOMAIN"
-    ]
-    suffix_target["domain_suffix"] = [
-        domain for rule_type, domain in rules if rule_type == "DOMAIN-SUFFIX"
-    ]
+    for tag in dedicated_route_tags(config):
+        for key, rule_type, description in matches:
+            target = _one(
+                [
+                    rule for rule in route_rules
+                    if rule.get("outbound") == tag and key in rule
+                ],
+                f"Sing-box {description} ({tag})",
+            )
+            target[key] = [domain for kind, domain in rules if kind == rule_type]
 
 
 def fetch_text(url: str) -> str:

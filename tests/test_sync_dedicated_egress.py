@@ -55,7 +55,7 @@ class ParseRuleListTests(unittest.TestCase):
             if line.startswith("# DOMAIN")
         ]
 
-        self.assertEqual(len(active), 58)
+        self.assertEqual(len(active), 59)
         self.assertEqual(len(disabled_openai), 20)
         self.assertIn(("DOMAIN", "labs.google"), active)
         self.assertIn(("DOMAIN", "labs.google.com"), active)
@@ -65,6 +65,7 @@ class ParseRuleListTests(unittest.TestCase):
         self.assertIn(("DOMAIN", "daily-cloudcode-pa.googleapis.com"), active)
         self.assertIn(("DOMAIN", "aicode.googleapis.com"), active)
         self.assertIn(("DOMAIN", "jetski-webchannel.googleapis.com"), active)
+        self.assertIn(("DOMAIN", "geminiweb-pa.clients6.google.com"), active)
         self.assertFalse(
             any("openai" in domain or "chatgpt" in domain for _, domain in active)
         )
@@ -73,6 +74,30 @@ class ParseRuleListTests(unittest.TestCase):
 class RendererTests(unittest.TestCase):
     def setUp(self):
         self.rules = parse_rule_list(SAMPLE_RULES)
+
+    def test_transport_specific_outbounds_receive_the_same_canonical_rules(self):
+        outbounds = [{"tag": "dedicated-egress-tcp"}, {"tag": "dedicated-egress"}]
+        xray_rules = [
+            {"inboundTag": ["dedicated-egress-health"], "outboundTag": "dedicated-egress-tcp"},
+            {"domain": [], "network": "tcp", "outboundTag": "dedicated-egress-tcp"},
+            {"domain": [], "outboundTag": "dedicated-egress"},
+        ]
+        sing_rules = [
+            {"inbound": ["dedicated-egress-health"], "outbound": "dedicated-egress-tcp"},
+            {"domain": [], "network": "tcp", "outbound": "dedicated-egress-tcp"},
+            {"domain_suffix": [], "network": "tcp", "outbound": "dedicated-egress-tcp"},
+            {"domain": [], "outbound": "dedicated-egress"},
+            {"domain_suffix": [], "outbound": "dedicated-egress"},
+        ]
+
+        update_xray_config({"outbounds": outbounds, "routing": {"rules": xray_rules}}, self.rules)
+        update_sing_box_config({"outbounds": outbounds, "route": {"rules": sing_rules}}, self.rules)
+
+        self.assertEqual(xray_rules[1]["domain"], xray_rules[2]["domain"])
+        self.assertNotIn("domain", xray_rules[0])
+        self.assertEqual(sing_rules[1]["domain"], sing_rules[3]["domain"])
+        self.assertEqual(sing_rules[2]["domain_suffix"], sing_rules[4]["domain_suffix"])
+        self.assertNotIn("domain", sing_rules[0])
 
     def test_notebook_sites_render_as_exact_dedicated_domains(self):
         source = (
