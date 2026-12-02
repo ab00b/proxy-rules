@@ -17,10 +17,10 @@ import tempfile
 import urllib.request
 
 
-DEFAULT_URL = (
-    "https://raw.githubusercontent.com/ab00b/proxy-rules/"
-    "main/dedicated-egress.list"
-)
+CANONICAL_REPOSITORY = "https://github.com/ab00b/proxy-rules.git"
+CANONICAL_BRANCH = "refs/heads/main"
+CANONICAL_RAW = "https://raw.githubusercontent.com/ab00b/proxy-rules"
+DEFAULT_URL = f"{CANONICAL_RAW}/main/dedicated-egress.list"
 DEFAULT_XRAY_CONFIG = "/etc/v2ray-agent/xray/conf/13_dedicated_egress.json"
 DEFAULT_SING_BOX_CONFIG = "/etc/v2ray-agent/sing-box/conf/config.json"
 DEFAULT_CACHE = "/var/lib/dedicated-egress/dedicated-egress.list"
@@ -132,6 +132,25 @@ def update_sing_box_config(config: dict, rules: list[tuple[str, str]]) -> None:
 
 
 def fetch_text(url: str) -> str:
+    if url == DEFAULT_URL:
+        # A branch-named raw URL can return the previous release after publication.
+        result = subprocess.run(
+            ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
+             CANONICAL_REPOSITORY, CANONICAL_BRANCH],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+        fields = result.stdout.split()
+        if (
+            result.returncode != 0
+            or len(fields) != 2
+            or fields[1] != CANONICAL_BRANCH
+            or not re.fullmatch(r"[0-9a-f]{40}", fields[0])
+        ):
+            raise RuleListError("could not resolve the current canonical rules revision")
+        url = f"{CANONICAL_RAW}/{fields[0]}/dedicated-egress.list"
     request = urllib.request.Request(url, headers={"User-Agent": "dedicated-egress-sync/1"})
     with urllib.request.urlopen(request, timeout=30) as response:
         if response.status != 200:

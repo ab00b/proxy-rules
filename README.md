@@ -55,6 +55,8 @@ fragment `config/90_dedicated_egress.json`. Synchronization updates both this
 fragment and the active configuration, so certificate renewal preserves routes.
 The sync command and `scripts/refresh-sing-box-tls-config` share the lock
 `/run/lock/dedicated-egress-config.lock`. Credentials stay on each server.
+The server synchronizer uses Git to resolve `main`, then fetches the rules at
+that commit so a cached branch-named download cannot roll back the rule list.
 Unchanged rules do not restart either proxy core. CI success proves repository
 validation; deployment is verified separately through server cache and runtime.
 

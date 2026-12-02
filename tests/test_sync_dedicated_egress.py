@@ -1,10 +1,13 @@
 import copy
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from scripts.sync_dedicated_egress import (
+    DEFAULT_URL,
     RuleListError,
     activation_commands,
+    fetch_text,
     migrate_legacy_labels,
     parse_rule_list,
     update_sing_box_config,
@@ -21,6 +24,27 @@ DOMAIN-SUFFIX,proxy-seller.com
 DOMAIN,gemini.google.com
 DOMAIN,login.live.com
 """
+
+
+class FetchTests(unittest.TestCase):
+    @patch("scripts.sync_dedicated_egress.urllib.request.urlopen")
+    @patch("scripts.sync_dedicated_egress.subprocess.run")
+    def test_canonical_fetch_uses_the_current_immutable_revision(self, run, urlopen):
+        revision = "a" * 40
+        run.return_value.returncode = 0
+        run.return_value.stdout = revision + "\trefs/heads/main\n"
+        response = urlopen.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b"DOMAIN,gemini.google.com\n"
+
+        self.assertEqual(fetch_text(DEFAULT_URL), "DOMAIN,gemini.google.com\n")
+        self.assertEqual(urlopen.call_args.args[0].full_url, DEFAULT_URL.replace("/main/", f"/{revision}/"))
+
+        run.return_value.stdout = "previous\trefs/heads/main\n"
+        urlopen.reset_mock()
+        with self.assertRaisesRegex(RuleListError, "canonical rules revision"):
+            fetch_text(DEFAULT_URL)
+        urlopen.assert_not_called()
 
 
 class ParseRuleListTests(unittest.TestCase):
