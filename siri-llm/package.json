@@ -1,0 +1,13 @@
+{
+  "name": "siri-astra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test --test-timeout=5000 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@nsnanocat/util": "2.7.5",
+    "esbuild": "0.28.2"
+  }
+}
