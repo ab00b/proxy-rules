@@ -1,0 +1,106 @@
+name: Siri Astra
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: ['siri-llm/**', '.github/workflows/siri-astra.yml']
+  push:
+    branches: [main]
+    paths: ['siri-llm/**', '.github/workflows/siri-astra.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      update: ${{ steps.changes.outputs.update }}
+    defaults:
+      run:
+        working-directory: siri-llm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check upstream on schedule or manual run
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python3 scripts/update.py
+      - name: Build and test without credentials
+        run: |
+          npm run build
+          npm test
+          if grep -rEl 'sk-[A-Za-z0-9_-]{24,}|BEGIN [A-Z ]*PRIVATE KEY' upstream dist patches; then
+            echo "::error::Possible credential in source or output"
+            exit 1
+          fi
+      - id: changes
+        name: Check reproducibility or prepare review patch
+        run: |
+          git add -A -- upstream dist/siri-astra.js
+          if git diff --cached --quiet; then
+            echo "No changes" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != schedule && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            echo "::error::Run npm run build and commit the generated script"
+            exit 1
+          fi
+          git diff --cached --binary --no-relative > "$RUNNER_TEMP/update.patch"
+          echo "update=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.update == 'true'
+        with:
+          name: siri-review
+          path: ${{ runner.temp }}/update.patch
+          retention-days: 3
+
+  propose:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.build.outputs.update == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: siri-astra-proposal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: siri-review
+          path: ${{ runner.temp }}/review
+      - name: Propose only the tested snapshot and bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git apply --cached "$RUNNER_TEMP/review/update.patch"
+          python3 siri-llm/scripts/check-stage.py
+          rev=$(git show :siri-llm/upstream/REVISION)
+          branch="codex/siri-upstream-${rev:0:12}"
+          if [[ "$(gh pr list --head "$branch" --base main --state all --json number --jq length)" != 0 ]]; then
+            echo "Already proposed $branch" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Siri LLM upstream to ${rev:0:12}"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch origin "$branch"
+            git diff --quiet HEAD FETCH_HEAD
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --draft --base main --head "$branch" \
+            --title "Siri LLM upstream ${rev:0:12}" \
+            --body "Review [upstream](https://github.com/githubdulong/Script/tree/$rev/BabyBackup/siri-llm) and [tests]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Check outbound URLs, credential handling and logs. Merging publishes the script to Surge."
