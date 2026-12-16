@@ -1,5 +1,6 @@
 """Read a single pinned BabyBackup snapshot. Never execute its build or install scripts."""
 import json
+import os
 import re
 import shutil
 import tarfile
@@ -34,7 +35,10 @@ def snapshot(archive, dest, sha):
 
 def main():
     api = f"https://api.github.com/repos/{repo}/commits?sha=master&path={subdir}&per_page=1"
-    with urllib.request.urlopen(api, timeout=30) as response:
+    request = urllib.request.Request(api)
+    if token := os.environ.get("GH_TOKEN"):
+        request.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(request, timeout=30) as response:
         sha = json.load(response)[0]["sha"]
     if not re.fullmatch("[a-f0-9]{40}", sha):
         raise ValueError("Invalid upstream commit")
