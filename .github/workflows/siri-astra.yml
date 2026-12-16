@@ -31,6 +31,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check upstream on schedule or manual run
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/update.py
       - name: Build and test without credentials
         run: |
